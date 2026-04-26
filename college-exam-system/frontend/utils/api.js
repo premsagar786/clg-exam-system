@@ -76,6 +76,11 @@ export const examsAPI = {
   getUpcoming: () => api.get('/exams.php?action=upcoming'),
   getQuestions: (examId) => api.get(`/exams.php?action=questions&exam_id=${examId}`),
   create: (data) => api.post('/exams.php?action=create', data),
+  createByExaminer: (data) => api.post('/exams.php?action=create-by-examiner', data),
+  getMyExams: () => api.get('/exams.php?action=my-exams'),
+  getPendingApproval: () => api.get('/exams.php?action=pending-approval'),
+  approveExam: (data) => api.post('/exams.php?action=approve', data),
+  rejectExam: (data) => api.post('/exams.php?action=reject', data),
   update: (id, data) => api.put(`/exams.php?id=${id}`, data),
   delete: (id) => api.delete(`/exams.php?id=${id}`),
   generatePaper: (data) => api.post('/exams.php?action=generate-paper', data),
@@ -95,6 +100,8 @@ export const resultsAPI = {
   getByStudent: (studentId) => api.get(`/results.php?student_id=${studentId}`),
   store: (data) => api.post('/results.php', data),
   publish: (examId) => api.post(`/results.php?action=publish&exam_id=${examId}`),
+  autoGrade: (attemptId) => api.get(`/results.php?action=auto-grade&attempt_id=${attemptId}`),
+  autoGradeExam: (examId) => api.post('/results.php?action=auto-grade-exam', { exam_id: examId }),
 };
 
 export const attendanceAPI = {

@@ -33,10 +33,11 @@ function handleGetSubjects() {
     $faculty_id = $_GET['faculty_id'] ?? null;
 
     $sql = "SELECT sub.SUBJECT_ID, sub.SUBJECT_CODE, sub.SUBJECT_NAME, sub.DEPT_ID, d.DEPT_NAME,
-                   sub.SEMESTER, sub.CREDITS, sub.SUBJECT_TYPE, sub.FACULTY_ID, f.FULL_NAME as FACULTY_NAME
+                   sub.SEMESTER, sub.CREDITS, sub.SUBJECT_TYPE, sub.FACULTY_ID, u.FULL_NAME as FACULTY_NAME
             FROM SUBJECTS sub
             LEFT JOIN DEPARTMENTS d ON sub.DEPT_ID = d.DEPT_ID
             LEFT JOIN FACULTY f ON sub.FACULTY_ID = f.FACULTY_ID
+            LEFT JOIN USERS u ON f.USER_ID = u.USER_ID
             WHERE 1=1";
 
     $params = [];
@@ -189,16 +190,6 @@ function handleDeleteSubject() {
 
         successResponse(null, 'Subject deleted successfully');
 
-    } catch (Exception $e) {
-        errorResponse('Failed to delete subject: ' . $e->getMessage(), 500);
-    }
-}
-function getNextSequenceValue($seq_name) {
-    $sql = "SELECT {$seq_name}.NEXTVAL FROM DUAL";
-    $stmt = executeQuery($sql);
-    $row = oci_fetch_array($stmt, OCI_NUM);
-    return $row[0];
-}
     } catch (Exception $e) {
         errorResponse('Failed to delete subject: ' . $e->getMessage(), 500);
     }

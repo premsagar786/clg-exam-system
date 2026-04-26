@@ -178,19 +178,20 @@ function handleRegister() {
         $user_id = getLastInsertId();
         
         if ($role === ROLE_STUDENT) {
-            $enrollment_no = generateEnrollmentNo($input['batch_year'] ?? date('Y'));
+            $enrollment_no = $input['enrollment_no'] ?? generateEnrollmentNo($input['batch_year'] ?? date('Y'));
             
-            $student_sql = "INSERT INTO STUDENTS (USER_ID, ENROLLMENT_NO, BRANCH, SEMESTER, BATCH_YEAR, IS_ACTIVE)
-                            VALUES (:user_id, :enroll_no, :branch, :semester, :batch_year, 1)";
+            $student_sql = "INSERT INTO STUDENTS (USER_ID, ENROLLMENT_NO, BRANCH, SEMESTER, SECTION, BATCH_YEAR, IS_ACTIVE)
+                            VALUES (:user_id, :enroll_no, :branch, :semester, :section, :batch_year, 1)";
             
             executeQuery($student_sql, [
                 ':user_id' => $user_id,
                 ':enroll_no' => $enrollment_no,
                 ':branch' => $input['branch'] ?? 'CSE',
                 ':semester' => $input['semester'] ?? 1,
+                ':section' => $input['section'] ?? 'A',
                 ':batch_year' => $input['batch_year'] ?? date('Y')
             ]);
-        } elseif ($role === ROLE_FACULTY) {
+        } elseif ($role === ROLE_FACULTY || $role === ROLE_HOD || $role === ROLE_EXAMINER) {
             $faculty_sql = "INSERT INTO FACULTY (USER_ID, DESIGNATION, DEPARTMENT, QUALIFICATION, IS_ACTIVE)
                             VALUES (:user_id, :designation, :department, :qualification, 1)";
             
@@ -200,6 +201,15 @@ function handleRegister() {
                 ':department' => $input['department'] ?? 'Computer Science',
                 ':qualification' => $input['qualification'] ?? 'Ph.D'
             ]);
+            
+            if ($role === ROLE_HOD) {
+                $dept_sql = "UPDATE DEPARTMENTS SET HOD_FACULTY_ID = (SELECT FACULTY_ID FROM FACULTY WHERE USER_ID = :user_id) 
+                             WHERE DEPT_NAME = :department";
+                executeQuery($dept_sql, [
+                    ':user_id' => $user_id,
+                    ':department' => $input['department'] ?? 'Computer Science'
+                ]);
+            }
         }
         
         successResponse([

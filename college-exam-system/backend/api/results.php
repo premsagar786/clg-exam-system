@@ -7,15 +7,23 @@ require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../middleware/cors.php';
 require_once __DIR__ . '/../middleware/jwt_verify.php';
 require_once __DIR__ . '/../middleware/role_check.php';
+require_once __DIR__ . '/../services/AutoGrader.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
-    handleGetResults();
+    $action = $_GET['action'] ?? 'list';
+    if ($action === 'auto-grade') {
+        handleAutoGrade();
+    } else {
+        handleGetResults();
+    }
 } elseif ($method === 'POST') {
     $action = $_GET['action'] ?? 'store';
     if ($action === 'publish') {
         handlePublishResults();
+    } elseif ($action === 'auto-grade-exam') {
+        handleAutoGradeExam();
     } else {
         handleStoreResult();
     }
@@ -206,5 +214,116 @@ function handlePublishResults() {
 
     } catch (Exception $e) {
         errorResponse('Failed to publish results: ' . $e->getMessage(), 500);
+    }
+}
+
+function handleAutoGrade() {
+    requireFaculty();
+
+    $attempt_id = $_GET['attempt_id'] ?? null;
+
+    if (!$attempt_id) {
+        errorResponse('Attempt ID required', 400);
+    }
+
+    try {
+        global $db;
+        $result = AutoGrader::gradeExamAttempt($attempt_id, $db);
+
+        successResponse($result, 'Auto-grading complete');
+
+    } catch (Exception $e) {
+        errorResponse('Failed to auto-grade: ' . $e->getMessage(), 500);
+    }
+}
+
+function handleAutoGradeExam() {
+    requireFaculty();
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    $exam_id = $input['exam_id'] ?? null;
+
+    if (!$exam_id) {
+        errorResponse('Exam ID required', 400);
+    }
+
+    try {
+        global $db;
+
+        // Get all submitted attempts for this exam
+        $attempts_sql = "SELECT ATTEMPT_ID, STUDENT_ID FROM EXAM_ATTEMPTS
+                         WHERE EXAM_ID = :exam_id AND STATUS = 'SUBMITTED'";
+        $attempts_stmt = executeQuery($attempts_sql, [':exam_id' => $exam_id]);
+
+        $gradedCount = 0;
+        $errors = [];
+
+        while ($attempt = fetchOne($attempts_stmt)) {
+            try {
+                $gradeResult = AutoGrader::gradeExamAttempt($attempt['ATTEMPT_ID'], $db);
+
+                // Calculate grade
+                $percentage = $gradeResult['percentage'];
+                if ($percentage >= 90) { $grade = 'O'; $points = 10.00; }
+                elseif ($percentage >= 80) { $grade = 'A+'; $points = 9.00; }
+                elseif ($percentage >= 70) { $grade = 'A'; $points = 8.00; }
+                elseif ($percentage >= 60) { $grade = 'B+'; $points = 7.00; }
+                elseif ($percentage >= 50) { $grade = 'B'; $points = 6.00; }
+                elseif ($percentage >= 40) { $grade = 'C'; $points = 5.00; }
+                else { $grade = 'F'; $points = 0.00; }
+
+                $pass_fail = $percentage >= 40 ? 'PASS' : 'FAIL';
+
+                // Insert or update result
+                $check_sql = "SELECT RESULT_ID FROM RESULTS WHERE STUDENT_ID = :student_id AND EXAM_ID = :exam_id";
+                $check_stmt = executeQuery($check_sql, [
+                    ':student_id' => $attempt['STUDENT_ID'],
+                    ':exam_id' => $exam_id
+                ]);
+
+                $existing = fetchOne($check_stmt);
+                global $user;
+
+                if ($existing) {
+                    $sql = "UPDATE RESULTS SET
+                            MARKS_OBTAINED = :marks, TOTAL_MARKS = :total, PERCENTAGE = :percentage,
+                            GRADE_LETTER = :grade, GRADE_POINTS = :points, PASS_FAIL = :pass_fail,
+                            GRADED_BY = :grader, GRADED_AT = datetime('now'),
+                            REMARKS = 'Auto-graded'
+                            WHERE STUDENT_ID = :student_id AND EXAM_ID = :exam_id";
+                } else {
+                    $sql = "INSERT INTO RESULTS (STUDENT_ID, EXAM_ID, MARKS_OBTAINED, TOTAL_MARKS, PERCENTAGE,
+                                                    GRADE_LETTER, GRADE_POINTS, PASS_FAIL, STATUS, GRADED_BY, GRADED_AT, REMARKS)
+                            VALUES (:student_id, :exam_id, :marks, :total, :percentage,
+                                    :grade, :points, :pass_fail, 'DRAFT', :grader, datetime('now'), 'Auto-graded')";
+                }
+
+                executeQuery($sql, [
+                    ':student_id' => $attempt['STUDENT_ID'],
+                    ':exam_id' => $exam_id,
+                    ':marks' => $gradeResult['obtained_marks'],
+                    ':total' => $gradeResult['total_marks'],
+                    ':percentage' => $percentage,
+                    ':grade' => $grade,
+                    ':points' => $points,
+                    ':pass_fail' => $pass_fail,
+                    ':grader' => $user['role_id']
+                ]);
+
+                $gradedCount++;
+
+            } catch (Exception $e) {
+                $errors[] = "Attempt {$attempt['ATTEMPT_ID']}: " . $e->getMessage();
+            }
+        }
+
+        successResponse([
+            'graded_count' => $gradedCount,
+            'errors' => $errors,
+            'message' => "Auto-graded $gradedCount submissions"
+        ], 'Auto-grading complete');
+
+    } catch (Exception $e) {
+        errorResponse('Failed to auto-grade exam: ' . $e->getMessage(), 500);
     }
 }

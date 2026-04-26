@@ -4,7 +4,7 @@
  * Creates SQLite database with schema and seed data
  */
 
-$dbPath = __DIR__ . '/../database/exam_system.db';
+$dbPath = __DIR__ . '/exam_system.db';
 
 if (file_exists($dbPath)) {
     echo "Database already exists at: $dbPath\n";

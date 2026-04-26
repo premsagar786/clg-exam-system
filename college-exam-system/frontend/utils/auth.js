@@ -82,7 +82,7 @@ export const getRoleRedirectPath = (role) => {
     case ROLES.FACULTY:
       return '/faculty/dashboard';
     case ROLES.EXAMINER:
-      return '/faculty/dashboard';
+      return '/examiner/dashboard';
     case ROLES.ADMIN:
       return '/admin/dashboard';
     case ROLES.HOD:

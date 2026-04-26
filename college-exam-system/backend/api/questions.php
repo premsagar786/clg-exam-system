@@ -97,7 +97,7 @@ function handleGetQuestions() {
 }
 
 function handleCreateQuestion() {
-    requireFaculty();
+    requireRole([ROLE_FACULTY, ROLE_EXAMINER, ROLE_ADMIN, ROLE_HOD]);
 
     $input = json_decode(file_get_contents('php://input'), true);
 
